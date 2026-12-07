@@ -96,9 +96,11 @@ export async function createPod(
   if (podError || !pod) return { error: podError?.message ?? "Failed to create pod" };
 
   // Auto-join the pod creator
-  await supabase
+  const { error: joinError } = await supabase
     .from("pod_members")
     .insert({ pod_id: pod.id, user_id: user.id });
+
+  if (joinError) return { error: "Pod created but failed to add you as a member: " + joinError.message };
 
   revalidatePath("/");
   redirect(`/pods/${pod.id}`);
@@ -204,46 +206,6 @@ export async function leavePod(
   revalidatePath("/");
   revalidatePath(`/pods/${podId}`);
   redirect("/");
-}
-
-export async function sendMessage(
-  podId: string,
-  content: string
-): Promise<{ error: string } | void> {
-  const trimmed = content.trim();
-  if (!trimmed) return { error: "Message cannot be empty" };
-
-  const supabase = await createServerSupabaseClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  if (!user) return { error: "Not authenticated" };
-
-  // Verify pod is not expired
-  const { data: pod } = await supabase
-    .from("pods")
-    .select("expires_at")
-    .eq("id", podId)
-    .single();
-
-  if (!pod) return { error: "Pod not found" };
-  if (new Date(pod.expires_at) <= new Date()) return { error: "This pod has ended" };
-
-  // Verify membership
-  const { data: membership } = await supabase
-    .from("pod_members")
-    .select("pod_id")
-    .eq("pod_id", podId)
-    .eq("user_id", user.id)
-    .single();
-
-  if (!membership) return { error: "You are not a member of this pod" };
-
-  const { error } = await supabase
-    .from("messages")
-    .insert({ pod_id: podId, user_id: user.id, content: trimmed });
-
-  if (error) return { error: error.message };
 }
 
 export async function signOut() {

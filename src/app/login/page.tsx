@@ -1,24 +1,61 @@
 "use client";
 
 import { useState, useTransition } from "react";
+import { useRouter } from "next/navigation";
 
-type LoginState = { error?: string; sent?: boolean } | null;
+type MagicState = { error?: string; sent?: boolean } | null;
+type PasswordState = { error?: string } | null;
 
 export default function LoginPage() {
-  const [state, setState] = useState<LoginState>(null);
-  const [isPending, startTransition] = useTransition();
+  const router = useRouter();
+  const [showPassword, setShowPassword] = useState(false);
 
-  function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
+  // Magic link state
+  const [magicState, setMagicState] = useState<MagicState>(null);
+  const [magicPending, startMagicTransition] = useTransition();
+
+  // Password state
+  const [passwordState, setPasswordState] = useState<PasswordState>(null);
+  const [passwordPending, startPasswordTransition] = useTransition();
+
+  function handleMagicSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const formData = new FormData(e.currentTarget);
-    startTransition(async () => {
+    startMagicTransition(async () => {
       const res = await fetch("/api/auth/login", { method: "POST", body: formData });
       const data = await res.json();
-      setState(data);
+      setMagicState(data);
     });
   }
 
-  if (state?.sent) {
+  function handlePasswordSubmit(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const formData = new FormData(e.currentTarget);
+    setPasswordState(null);
+    startPasswordTransition(async () => {
+      try {
+        const res = await fetch("/api/auth/login-password", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            email: formData.get("email"),
+            password: formData.get("password"),
+          }),
+        });
+        const data = await res.json();
+        if (data.error) {
+          setPasswordState({ error: data.error });
+        } else {
+          router.push(data.redirect ?? "/");
+          router.refresh();
+        }
+      } catch {
+        setPasswordState({ error: "Network error — please try again" });
+      }
+    });
+  }
+
+  if (magicState?.sent) {
     return (
       <div className="flex min-h-[80vh] items-center justify-center px-4">
         <div className="w-full max-w-sm text-center">
@@ -44,43 +81,108 @@ export default function LoginPage() {
           </p>
         </div>
 
-        <form onSubmit={handleSubmit} className="space-y-4">
-          <div>
-            <label
-              htmlFor="email"
-              className="mb-1.5 block text-sm font-medium"
-            >
-              Email address
-            </label>
-            <input
-              id="email"
-              name="email"
-              type="email"
-              required
-              autoFocus
-              placeholder="you@example.com"
-              className="h-10 w-full rounded-lg border border-input bg-transparent px-3 text-sm outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
-            />
-          </div>
+        {!showPassword ? (
+          <>
+            <form onSubmit={handleMagicSubmit} className="space-y-4">
+              <div>
+                <label htmlFor="email" className="mb-1.5 block text-sm font-medium">
+                  Email address
+                </label>
+                <input
+                  id="email"
+                  name="email"
+                  type="email"
+                  required
+                  autoFocus
+                  placeholder="you@example.com"
+                  className="h-10 w-full rounded-lg border border-input bg-transparent px-3 text-sm outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
+                />
+              </div>
 
-          {state?.error && (
-            <p className="rounded-lg bg-destructive/10 px-3 py-2 text-sm text-destructive">
-              {state.error}
+              {magicState?.error && (
+                <p className="rounded-lg bg-destructive/10 px-3 py-2 text-sm text-destructive">
+                  {magicState.error}
+                </p>
+              )}
+
+              <button
+                type="submit"
+                disabled={magicPending}
+                className="h-10 w-full rounded-lg bg-primary text-sm font-medium text-primary-foreground transition-opacity hover:opacity-90 disabled:opacity-60"
+              >
+                {magicPending ? "Sending…" : "Send magic link"}
+              </button>
+            </form>
+
+            <p className="mt-6 text-center text-xs text-muted-foreground">
+              No password needed. We&apos;ll email you a sign-in link.
             </p>
-          )}
 
-          <button
-            type="submit"
-            disabled={isPending}
-            className="h-10 w-full rounded-lg bg-primary text-sm font-medium text-primary-foreground transition-opacity hover:opacity-90 disabled:opacity-60"
-          >
-            {isPending ? "Sending…" : "Send magic link"}
-          </button>
-        </form>
+            <div className="mt-6 text-center">
+              <button
+                onClick={() => setShowPassword(true)}
+                className="text-xs text-muted-foreground/50 transition-colors hover:text-muted-foreground"
+              >
+                Sign in with password
+              </button>
+            </div>
+          </>
+        ) : (
+          <>
+            <form onSubmit={handlePasswordSubmit} className="space-y-3">
+              <div>
+                <label htmlFor="pw-email" className="mb-1.5 block text-sm font-medium">
+                  Email address
+                </label>
+                <input
+                  id="pw-email"
+                  name="email"
+                  type="email"
+                  required
+                  autoFocus
+                  placeholder="you@example.com"
+                  className="h-10 w-full rounded-lg border border-input bg-transparent px-3 text-sm outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
+                />
+              </div>
+              <div>
+                <label htmlFor="password" className="mb-1.5 block text-sm font-medium">
+                  Password
+                </label>
+                <input
+                  id="password"
+                  name="password"
+                  type="password"
+                  required
+                  placeholder="••••••••"
+                  className="h-10 w-full rounded-lg border border-input bg-transparent px-3 text-sm outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
+                />
+              </div>
 
-        <p className="mt-6 text-center text-xs text-muted-foreground">
-          No password needed. We&apos;ll email you a sign-in link.
-        </p>
+              {passwordState?.error && (
+                <p className="rounded-lg bg-destructive/10 px-3 py-2 text-sm text-destructive">
+                  {passwordState.error}
+                </p>
+              )}
+
+              <button
+                type="submit"
+                disabled={passwordPending}
+                className="h-10 w-full rounded-lg bg-primary text-sm font-medium text-primary-foreground transition-opacity hover:opacity-90 disabled:opacity-60"
+              >
+                {passwordPending ? "Signing in…" : "Sign in"}
+              </button>
+            </form>
+
+            <div className="mt-6 text-center">
+              <button
+                onClick={() => { setShowPassword(false); setPasswordState(null); }}
+                className="text-xs text-muted-foreground/50 transition-colors hover:text-muted-foreground"
+              >
+                ← Use magic link instead
+              </button>
+            </div>
+          </>
+        )}
       </div>
     </div>
   );

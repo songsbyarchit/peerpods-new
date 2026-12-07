@@ -1,7 +1,6 @@
 "use client";
 
 import { useState, useTransition, useRef } from "react";
-import { sendMessage } from "@/app/actions";
 
 interface MessageInputProps {
   podId: string;
@@ -20,13 +19,22 @@ export default function MessageInput({ podId }: MessageInputProps) {
     setError(null);
     const snapshot = trimmed;
     setContent("");
-    // Reset height
     if (textareaRef.current) textareaRef.current.style.height = "auto";
 
     startTransition(async () => {
-      const result = await sendMessage(podId, snapshot);
-      if (result?.error) {
-        setError(result.error);
+      try {
+        const res = await fetch("/api/messages", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ podId, content: snapshot }),
+        });
+        const data = await res.json();
+        if (!res.ok || data.error) {
+          setError(data.error ?? "Failed to send message");
+          setContent(snapshot);
+        }
+      } catch {
+        setError("Network error — message not sent");
         setContent(snapshot);
       }
     });
